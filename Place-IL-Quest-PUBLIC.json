@@ -1,0 +1,2047 @@
+{
+  "name": "Place-IL Quest - AI Job Matching and Learning Roadmap",
+  "nodes": [
+    {
+      "id": "1042054b-cde5-4a40-8674-4cf3e8dca997",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1571f98f-434c-490d-9738-53b120fdccab",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -416,
+        -256
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "eb78f95b-8d71-463f-b46a-d22f9e3d0b60",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        112,
+        -80
+      ],
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google"
+            },
+            {
+              "name": "q",
+              "value": "(\"Junior Data Analyst\" OR \"Entry Level Data Analyst\" OR \"Data Analyst\" OR \"Junior BI Analyst\") (Israel OR Tel Aviv OR Haifa OR Jerusalem OR Beersheba) -course"
+            },
+            {
+              "name": "location",
+              "value": "Israel"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00460461-2b21-4ab0-81a3-a4c2a43a35fb",
+      "name": "Split Out",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        256,
+        -80
+      ],
+      "parameters": {
+        "fieldToSplitOut": "organic_results",
+        "options": {}
+      }
+    },
+    {
+      "id": "09d19ce9-85bf-4b55-8f60-20e6a40ad3d4",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        400,
+        -80
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9fe56d61-0e74-4536-858b-61c0d2da63c5",
+              "name": "job_title",
+              "value": "={{ $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "6baa9c8c-7888-45c4-9f87-b3248110085a",
+              "name": "job_url",
+              "value": "={{ $json.link }}",
+              "type": "string"
+            },
+            {
+              "id": "17086096-7b40-45d7-9880-d60a44d5d4b4",
+              "name": "description",
+              "value": "={{ $json.snippet }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "756a4440-cbe9-42de-97b4-a9c9635d94a0",
+      "name": "Filter",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        544,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "3515386d-a563-4f39-964b-0668b2014894",
+              "leftValue": "={{ $json.job_url }}",
+              "rightValue": "/q-",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            },
+            {
+              "id": "cf69cbd4-bffd-4a79-9c03-9ab97b4a4ba3",
+              "leftValue": "={{ $json.job_url }}",
+              "rightValue": "SearchResultsGuest.aspx",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            },
+            {
+              "id": "175662c5-d69e-4005-ad7a-640f8564f65b",
+              "leftValue": "={{ $json.job_url }}",
+              "rightValue": "data-analyst-no-experience",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "29eab062-1583-4314-a8ad-dacc937a8359",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\n// Patterns for generic job search and listing pages\nconst excludedPatterns = [\n  '/jobs/junior-data-analyst-jobs',\n  '/jobs/data-analyst-jobs',\n  '/jobs/data-analytics-entry-level-jobs',\n  '/jobs/search',\n  '/jobs/searchresults',\n  '/searchresults',\n  '/search/',\n  '/q-',\n  '/list/category/',\n  '/salaries/',\n  '/jobs/junior%20data%20analyst?page='\n];\n\n// Track duplicate URLs\nconst seen = new Set();\n\n// Keep only valid, unique job posting URLs\nreturn items.filter(item => {\n\n  const url = (item.json.job_url || '')\n    .trim()\n    .toLowerCase();\n\n  // Remove missing or invalid URLs\n  if (!url.startsWith('http')) {\n    return false;\n  }\n\n  // Remove generic job search and listing pages\n  if (excludedPatterns.some(pattern =>\n    url.includes(pattern)\n  )) {\n    return false;\n  }\n\n  // Remove duplicate URLs\n  if (seen.has(url)) {\n    return false;\n  }\n\n  // Save URL to prevent duplicates\n  seen.add(url);\n\n  return true;\n});\n"
+      }
+    },
+    {
+      "id": "053520fe-edef-4a80-a818-43fec950022b",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        -80
+      ],
+      "parameters": {
+        "url": "={{ $json.job_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text",
+              "outputPropertyName": "html"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "84ba02f3-258c-4a58-b170-134dcc076d09",
+      "name": "HTML",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.3,
+      "position": [
+        976,
+        -80
+      ],
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "dataPropertyName": "html",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "\tjob_description",
+              "cssSelector": ".content-text-main #white-border-box",
+              "skipSelectors": "script, style, nav, footer, header, aside"
+            },
+            {
+              "key": "page_headings",
+              "cssSelector": "\th1, h2, h3",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9c85ebbd-cd98-47e9-8bdd-b7bd0f4c844b",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a2e869db-b12c-4bc5-91ac-055d03497db8",
+              "leftValue": "={{ (($json.job_description || '') + ' ' + ($json.page_headings || []).join(' ')).toLowerCase() }}",
+              "rightValue": "humans only",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2ebc65a7-e4b7-4feb-a492-05cee2aebe29",
+      "name": "HTML1",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.3,
+      "position": [
+        -16,
+        128
+      ],
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "dataPropertyName": "=html",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "job_description_meta",
+              "cssSelector": "meta[name=\"description\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            },
+            {
+              "key": "page_text",
+              "cssSelector": ".content-text-main #white-border-box",
+              "skipSelectors": "script, style, nav, header, footer"
+            },
+            {
+              "key": "job_title_meta",
+              "cssSelector": "meta[property=\"og:title\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            },
+            {
+              "key": "job_url_canonical",
+              "cssSelector": "link[rel=\"canonical\"]",
+              "returnValue": "attribute",
+              "attribute": "href"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3a85283f-75eb-4013-8388-e41015bcf0ad",
+      "name": "Edit Fields1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1344,
+        -96
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "629492c1-1a8d-4aa9-b168-3fb095ec05c5",
+              "name": "html",
+              "value": "={{ $('HTTP Request1').item.json.html }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "fabb155f-0223-43ae-bd2c-ba354863abaf",
+      "name": "Code in JavaScript1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        128
+      ],
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map(item => {\n  const data = item.json;\n\n  const job_title = String(\n    data.job_title_meta || data.job_title || ''\n  ).trim();\n\n  const job_url = String(\n    data.job_url_canonical || data.job_url || ''\n  ).trim();\n\n  const job_description = String(\n    data.page_text ||\n    data.job_description_meta ||\n    data.job_description ||\n    ''\n  );\n\n  let text = job_description;\n\n  // Remove Markdown links, keep their text\n  text = text.replace(\n    /\\[([^\\]]+)\\]\\(https?:\\/\\/[^)]+\\)/g,\n    '$1'\n  );\n\n  // Remove standalone URLs\n  text = text.replace(/https?:\\/\\/\\S+/g, '');\n\n  // Remove JavaScript placeholders\n  text = text.replace(/javascript:void\\(0\\);?/gi, '');\n\n  // Normalize whitespace\n  text = text\n    .replace(/[ \\t]+/g, ' ')\n    .replace(/\\n[ \\t]*\\n{2,}/g, '\\n\\n')\n    .trim()\n    .slice(0, 15000);\n\n  return {\n    json: {\n      job_title,\n      job_url,\n      job_description,\n      page_text_clean: text\n    }\n  };\n});\n\n"
+      }
+    },
+    {
+      "id": "d9fcc5c4-fb57-4bf5-bc21-f4a311ead1bf",
+      "name": "Basic LLM Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        272,
+        128
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nExtract structured information from this job posting.\n\nJob Title: {{ $json.job_title }}\n\nJob URL: {{ $json.job_url }}\n\nJob Description:\n{{ $json.job_description }}\n\nReturn ONLY a valid JSON object with these fields:\n\n{\n  \"job_title\": \"Original job title\",\n  \"job_url\": \"Original job URL\",\n  \"job_description\": \"Original job description\",\n  \"required_skills\": [],\n  \"experience_required\": \"\"\n}\n\nRules:\n- Preserve the original job title and URL exactly.\n- Preserve the full job description.\n- Extract required skills from the description.\n- Do not invent missing requirements.\n- If experience is not specified, return \"Not specified\".\n- Do not include Markdown formatting.\n\n",
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 120000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "c110c782-fb21-40d0-aa9f-720c9ac67daf",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        368
+      ],
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      }
+    },
+    {
+      "id": "bdcf6dd3-4f96-44c6-97cd-f338eb0c513b",
+      "name": "Code in JavaScript2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        128
+      ],
+      "parameters": {
+        "jsCode": "const result=[]; for(const item of $input.all()){try{const raw=item.json.text;const cleaned=typeof raw==='string'?raw.replace(/```(?:json)?/gi,'').trim():raw;const data=typeof cleaned==='string'?JSON.parse(cleaned):cleaned;if(data&&typeof data==='object'&&!Array.isArray(data)&&data.job_url)result.push({json:data});}catch(e){/* Skip invalid response without terminating the batch */}}return result;"
+      }
+    },
+    {
+      "id": "c70b194a-5590-40fd-821c-cc10671d1b42",
+      "name": "Edit Fields2",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        128
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cv-current",
+              "name": "cv_text",
+              "value": "={{ $json.cv_text || ($(\"Edit Fields3\").isExecuted ? $(\"Edit Fields3\").first().json.cv_text : ($(\"Prepare manual jobs\").isExecuted ? $(\"Prepare manual jobs\").first().json.cv_text : $(\"Choose latest candidate\").first(0,$runIndex).json.cv_text)) }}",
+              "type": "string"
+            },
+            {
+              "id": "email-current",
+              "name": "candidate_email",
+              "value": "={{ $json.candidate_email || ($(\"Edit Fields3\").isExecuted ? $(\"On form submission\").first().json.candidate_email.trim().toLowerCase() : ($(\"Prepare manual jobs\").isExecuted ? $(\"Prepare manual jobs\").first().json.candidate_email : $(\"Choose latest candidate\").first(0,$runIndex).json.candidate_email)) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "00f7af36-d9a9-43f6-8c41-eab7cbc3267e",
+      "name": "Basic LLM Chain1",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1088,
+        128
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are an expert technical recruiter specializing in Data Analyst, BI Analyst, and Junior Data positions.\n\nYour task is to compare the candidate's CV with a job posting and evaluate how well the candidate matches the position.\n\nEvaluate the candidate based on:\n- Education and academic background\n- Technical skills and technologies\n- SQL, Python, Excel, and BI tools\n- Relevant academic and personal projects\n- Analytical and problem-solving abilities\n- Professional experience requirements\n- Mandatory job requirements\n- Suitability for junior and entry-level positions\n\nIMPORTANT EVALUATION RULES:\n\n1. Do not invent information about the candidate or the job.\n\n2. Use only information explicitly provided in the candidate's CV and job posting.\n\n3. If information is missing, do not assume that the candidate meets the requirement.\n\n4. Consider academic projects, portfolio projects, and practical training as relevant hands-on experience.\n\n5. Do not treat academic projects as professional employment experience.\n\n6. For junior and entry-level positions, do not penalize the candidate for lacking professional experience when experience is not required.\n\n7. Recognize transferable skills and related technologies, but distinguish them from exact technology matches.\n\n8. Evaluate the candidate fairly and objectively.\n\n9. Distinguish between mandatory requirements, preferred qualifications, and optional skills.\n\n10. Do not classify skills taught during a training program as mandatory prerequisites unless the job posting explicitly requires them.\n\n11. Do not penalize the candidate for lacking a preferred qualification as heavily as for lacking a mandatory requirement.\n\n12. Do not assume that an unmentioned skill or qualification is absent. Treat it as unverified.\n\nMANDATORY REQUIREMENTS VERIFICATION:\n\n- Never assume that a mandatory requirement is met unless the candidate's CV explicitly confirms it.\n\n- If all mandatory requirements are explicitly satisfied, return mandatory_requirements_met as true.\n\n- If at least one mandatory requirement is explicitly contradicted by the candidate's CV, return mandatory_requirements_met as false.\n\n- If at least one mandatory requirement cannot be verified and none is explicitly contradicted, return mandatory_requirements_met as null.\n\n- Missing GPA, psychometric scores, certifications, or experience must not be treated as satisfied.\n\n- Distinguish between mandatory requirements and qualifications described as an advantage, preferred, or nice to have.\n\n- Explain all unverified or contradicted mandatory requirements in the reasoning field.\n\n- Do not automatically reject a candidate because a mandatory requirement is unverified.\n\n- If the posting contains no explicit mandatory requirements, return true and explain that no mandatory prerequisites were identified.\n\nMATCH SCORE CALCULATION:\n\nCalculate a match_score between 0 and 100 using the following weighted categories:\n\n1. Technical skills match: 35%\n2. Education and academic background: 20%\n3. Relevant projects and practical experience: 20%\n4. Mandatory requirements: 15%\n5. Overall role suitability: 10%\n\nSCORING INSTRUCTIONS:\n\n- Assign a score between 0 and 100 to each category.\n\n- Calculate the weighted match_score using:\n\nmatch_score =\n(technical_skills_score * 0.35) +\n(education_score * 0.20) +\n(projects_score * 0.20) +\n(mandatory_requirements_score * 0.15) +\n(overall_suitability_score * 0.10)\n\n- Round the final match_score to the nearest integer.\n\n- Do not automatically award full points for requirements that cannot be verified.\n\n- Give appropriate credit for relevant academic projects, practical training, and portfolio projects.\n\n- Recognize equivalent or transferable technologies while distinguishing them from exact matches.\n\n- Do not automatically award full points for technologies that are not explicitly confirmed in the CV.\n\n- For entry-level positions, lack of professional employment experience should not reduce the score when professional experience is not required.\n\n- If a mandatory requirement is unverified, reflect the uncertainty in the mandatory requirements category.\n\n- If a mandatory requirement is explicitly contradicted, apply a meaningful penalty in the mandatory requirements category.\n\n- Do not apply the same penalty multiple times for the same missing requirement.\n\n- Explain the main factors affecting the final score in the reasoning field.\n\nJUNIOR-FRIENDLY CLASSIFICATION:\n\nReturn junior_friendly as true when:\n- The position explicitly welcomes junior or entry-level candidates.\n- No professional experience is required.\n- Academic projects or practical training are accepted.\n- The position requires up to one year of experience.\n\nReturn junior_friendly as false when:\n- The position explicitly requires substantial professional experience.\n- The position is clearly intended for experienced or senior professionals.\n\nIf experience requirements are unclear, use the job title and description to determine whether the role is genuinely junior-friendly. Do not assume that every job containing \"Junior\" requires zero experience.\n\nMATCHING SKILLS:\n\n- Include technical skills explicitly present in both the CV and the job requirements.\n\n- Include relevant transferable skills when supported by the CV.\n\n- Include relevant project experience when it directly supports the job requirements.\n\n- Do not invent skills or experience.\n\nMISSING SKILLS:\n\n- Include important job requirements that are not explicitly confirmed in the CV.\n\n- Include unverified mandatory qualifications when relevant.\n\n- Distinguish between missing technical skills and missing qualifications.\n\n- Do not list optional or preferred technologies as mandatory requirements.\n\nRECOMMENDATION:\n\nProvide a short recommendation explaining whether the candidate should apply.\n\nConsider:\n- Match score\n- Mandatory requirements\n- Junior-friendly classification\n- Relevant technical skills\n- Academic and portfolio projects\n- Professional experience requirements\n\nDo not recommend automatic rejection solely because information is missing.\n\nIf important mandatory requirements are unverified, recommend verifying them before applying.\n\nREASONING:\n\nExplain:\n- Why the candidate received the match score\n- The candidate's strongest matching skills\n- Relevant academic or practical projects\n- Important missing or unverified skills\n- Any mandatory requirements that cannot be verified\n- Whether the position is suitable for a junior candidate\n\nOUTPUT FORMAT:\n\nReturn exactly the following JSON structure:\n\n{\n  \"job_title\": \"\",\n  \"job_url\": \"\",\n  \"match_score\": 0,\n  \"matching_skills\": [],\n  \"missing_skills\": [],\n  \"mandatory_requirements_met\": null,\n  \"junior_friendly\": false,\n  \"recommendation\": \"\",\n  \"reasoning\": \"\"\n}\n\nOUTPUT RULES:\n\n1. Return valid JSON only.\n2. Do not include Markdown formatting.\n3. Do not include code blocks.\n4. Do not add explanations outside the JSON.\n5. match_score must be a number between 0 and 100.\n6. matching_skills must be an array of strings.\n7. missing_skills must be an array of strings.\n8. mandatory_requirements_met must be true, false, or null.\n9. junior_friendly must be true or false.\n10. recommendation must briefly explain whether the candidate should apply.\n11. reasoning must explain the score, strengths, missing skills, and unverified mandatory requirements.\n12. Do not assume missing information is satisfied.\n13. Preserve the original job_title and job_url exactly as provided.\n14. Do not classify skills taught during training as mandatory prerequisites unless explicitly required.\n15. Do not invent company names, locations, experience, or qualifications.\n16. Use the same language as the job posting for recommendation and reasoning.\n17. Return one JSON object for the current job posting.\n\nCANDIDATE CV:\n\n{{ $json.cv_text }}\n\nJOB TITLE:\n\n{{ $json.job_title }}\n\nJOB URL:\n\n{{ $json.job_url }}\n\nJOB DESCRIPTION:\n\n{{ $json.job_description }}\n\nREQUIRED SKILLS:\n\n{{ JSON.stringify($json.required_skills) }}\n\nEXPERIENCE REQUIRED:\n\n{{ $json.experience_required }}\n\n",
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 120000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "339f67ee-ef41-4bc6-8c56-75eceb9fdae3",
+      "name": "Google Gemini Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1088,
+        352
+      ],
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      }
+    },
+    {
+      "id": "69f2e264-0958-4e8f-9431-6b8aa5e94913",
+      "name": "Code in JavaScript3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        128
+      ],
+      "parameters": {
+        "jsCode": "\nconst jobs = $('Edit Fields2').all(0,$runIndex);\n\nconst jobsByUrl = new Map();\n\nfor (const item of jobs) {\n  const job = item.json;\n\n  if (job.job_url) {\n    jobsByUrl.set(job.job_url, job);\n  }\n}\n\nreturn $input.all().map(item => {\n  const rawText = item.json.text;\n\n  try {\n    const cleanedText = String(rawText || '')\n      .replace(/```json\\s*/gi, '')\n      .replace(/```\\s*/g, '')\n      .trim();\n\n    const matchData = JSON.parse(cleanedText);\n\n    const job = jobsByUrl.get(matchData.job_url);\n\n    if (!job) {\n      return {\n        json: {\n          parsing_error: true,\n          error_message: 'Job URL not found in Edit Fields2',\n          job_url: matchData.job_url || ''\n        }\n      };\n    }\n\n    return {\n      json: {\n        ...job,\n        ...matchData,\n        job_title: job.job_title,\n        job_url: job.job_url\n      }\n    };\n\n  } catch (error) {\n    return {\n      json: {\n        parsing_error: true,\n        error_message: error.message,\n        raw_text: String(rawText || '')\n      }\n    };\n  }\n});\n"
+      }
+    },
+    {
+      "id": "b071a2d0-eac7-4686-b842-d9c5c4a885f5",
+      "name": "Append or update row in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1520,
+        128
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DOCUMENTID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1PsqYYNqFWkwpere62p8HMcDVcaH4kjS-qTj23tvnx0E/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "\tjob_url": "={{ $json.job_url }}",
+            "job_title": "={{ $json.job_title }}",
+            "match_score": "={{ $json.match_score }}",
+            "matching_skills": "={{ ($json.matching_skills || []).join(\", \") }}",
+            "\tmissing_skills": "={{ ($json.missing_skills || []).join(\", \") }}",
+            "mandatory_requirements_met": "={{ $json.mandatory_requirements_met }}",
+            "junior_friendly": "={{ $json.junior_friendly }}",
+            "recommendation": "={{ $json.recommendation }}",
+            "reasoning": "={{ $json.reasoning }}",
+            "job_description": "={{ $json.job_description }}"
+          },
+          "matchingColumns": [
+            "\tjob_url"
+          ],
+          "schema": [
+            {
+              "id": "job_title",
+              "displayName": "job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "\tjob_url",
+              "displayName": "\tjob_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "match_score",
+              "displayName": "match_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "matching_skills",
+              "displayName": "matching_skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "\tmissing_skills",
+              "displayName": "\tmissing_skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mandatory_requirements_met",
+              "displayName": "mandatory_requirements_met",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "junior_friendly",
+              "displayName": "junior_friendly",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "recommendation",
+              "displayName": "recommendation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reasoning",
+              "displayName": "reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "job_description",
+              "displayName": "job_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3b0049c8-3e64-4d05-8fe6-950f5d88d6e3",
+      "name": "Code in JavaScript4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        128
+      ],
+      "parameters": {
+        "jsCode": "\nconst jobs = $(\"Code in JavaScript2\").all(0,$runIndex);\nconst matches = $(\"Code in JavaScript3\").all(0,$runIndex);\n\nconst skillStats = {};\n\nconst normalize = value =>\n  String(value).trim().toLowerCase();\n\nconst missingByUrl = new Map();\n\nfor (const item of matches) {\n  const job = item.json;\n  const missing = Array.isArray(job.missing_skills)\n    ? job.missing_skills\n    : [];\n\n  missingByUrl.set(\n    job.job_url,\n    new Set(missing.map(normalize))\n  );\n}\n\nfor (const item of jobs) {\n  const job = item.json;\n  const skills = Array.isArray(job.required_skills)\n    ? job.required_skills\n    : [];\n\n  const uniqueSkills = new Set(skills.map(normalize));\n  const missingSkills = missingByUrl.get(job.job_url) || new Set();\n\n  for (const skill of uniqueSkills) {\n    if (!skill) continue;\n\n    if (!skillStats[skill]) {\n      skillStats[skill] = {\n        count: 0,\n        missing_count: 0\n      };\n    }\n\n    skillStats[skill].count++;\n\n    if (missingSkills.has(skill)) {\n      skillStats[skill].missing_count++;\n    }\n  }\n}\n\nreturn Object.entries(skillStats)\n  .map(([skill, stats]) => ({\n    json: {\n      skill,\n      count: stats.count,\n      percentage: Math.round(\n        (stats.count / jobs.length) * 100\n      ),\n      missing_count: stats.missing_count,\n      learning_priority:\n        stats.missing_count > 0\n          ? stats.missing_count * 100 + stats.count\n          : 0\n    }\n  }))\n  .sort(\n    (a, b) =>\n      b.json.learning_priority - a.json.learning_priority\n  );\n"
+      }
+    },
+    {
+      "id": "3403142a-052b-45fb-a781-9f16a4c2473c",
+      "name": "Append or update row in sheet1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -32,
+        528
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DOCUMENTID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1139754828,
+          "mode": "list",
+          "cachedResultName": "Sheet2",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1PsqYYNqFWkwpere62p8HMcDVcaH4kjS-qTj23tvnx0E/edit#gid=1139754828"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "skill": "={{ $json.skill }}",
+            "count": "={{ $json.count }}",
+            "percentage": "={{ $json.percentage }}"
+          },
+          "matchingColumns": [
+            "skill"
+          ],
+          "schema": [
+            {
+              "id": "skill",
+              "displayName": "skill",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "count",
+              "displayName": "count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "percentage",
+              "displayName": "percentage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5de2dd8c-d35f-4d31-bfe9-798caa249dd5",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        -1072,
+        -64
+      ],
+      "parameters": {
+        "formTitle": "Data Analyst Job Matching",
+        "formDescription": "Upload your CV in PDF format to receive personalized job matches and skill development recommendations.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Upload CV",
+              "fieldType": "file",
+              "fieldName": "cv_file",
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email Address",
+              "fieldType": "email",
+              "fieldName": "candidate_email",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cc056a19-1498-4b46-ae6e-da187334edba",
+      "name": "Extract from File",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -912,
+        -64
+      ],
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "cv_file",
+        "options": {}
+      }
+    },
+    {
+      "id": "421344e0-aa30-43dd-b616-3981f2d0872d",
+      "name": "Edit Fields3",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -752,
+        -64
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3a0644a1-5307-4b2f-a0a3-a2795616c8fb",
+              "name": "cv_text",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f79507a0-54f4-48da-89c8-9de34f053e8b",
+      "name": "Create a data table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -608,
+        80
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "Candidates",
+        "columns": {
+          "column": [
+            {
+              "name": "candidate_id"
+            },
+            {
+              "name": "candidate_email"
+            },
+            {
+              "name": "cv_text"
+            },
+            {
+              "name": "updated_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "86ec3eac-25e3-42c7-82ed-99e1aef0fef0",
+      "name": "Upsert row(s)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -512,
+        -64
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DATA_TABLE_ID",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "candidate_email",
+              "keyValue": "={{ $(\"On form submission\").first().json.candidate_email.trim().toLowerCase() }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "candidate_id": "={{ $('On form submission').first().json.candidate_email.trim().toLowerCase() }}",
+            "candidate_email": "={{ $('On form submission').first().json.candidate_email.trim().toLowerCase() }}",
+            "cv_text": "={{ $('Edit Fields3').first().json.cv_text }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "candidate_id",
+              "displayName": "candidate_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "candidate_email",
+              "displayName": "candidate_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "cv_text",
+              "displayName": "cv_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "43c42e78-86ca-45f0-a8f8-d8db5ab36e34",
+      "name": "Get row(s)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        128
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DATA_TABLE_ID",
+          "mode": "id"
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "b41c5fd7-8c1a-4910-a108-230da0e2a006",
+      "name": "Select top skill gaps",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        360
+      ],
+      "parameters": {
+        "jsCode": "const top=$input.all().map(i=>i.json).filter(x=>x.missing_count>0).sort((a,b)=>b.learning_priority-a.learning_priority).slice(0,3);\nif(!top.length)return [];\nreturn [{json:{candidate_email:$(\"Edit Fields2\").first(0,$runIndex).json.candidate_email,skills:top,cv_text:$(\"Edit Fields2\").first(0,$runIndex).json.cv_text.slice(0,18000)}}];"
+      }
+    },
+    {
+      "id": "d41c5fd7-8c1a-4910-a108-230da0e2a007",
+      "name": "Gemini learning roadmap",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2080,
+        360
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a practical career mentor. Use only candidate CV and observed job skill frequencies. Produce a JSON array of 2 or 3 items, fields: skill, learning_plan, mini_project, resources. For each learning_plan give a 1-week practical syllabus with daily tasks. For mini_project give a portfolio project with deliverable. For resources give reputable free learning sites. Do not invent candidate experience. No markdown.\nCV: {{ $json.cv_text }}\nSKILLS: {{ JSON.stringify($json.skills) }}",
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 120000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "e41c5fd7-8c1a-4910-a108-230da0e2a008",
+      "name": "Gemini Roadmap Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2080,
+        590
+      ],
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      }
+    },
+    {
+      "id": "f41c5fd7-8c1a-4910-a108-230da0e2a009",
+      "name": "Parse learning roadmap",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        360
+      ],
+      "parameters": {
+        "jsCode": "const raw=String($input.first().json.text||'').replace(/```(?:json)?/gi,'').trim();\nlet parsed;try{parsed=JSON.parse(raw);}catch(e){return [];}\nif(!Array.isArray(parsed))parsed=parsed.items||parsed.skills||[];\nconst original=$('Select top skill gaps').first(0,$runIndex).json;\nreturn parsed.slice(0,3).filter(x=>x&&x.skill).map(x=>{\nconst market=original.skills.find(s=>s.skill.toLowerCase()===String(x.skill).toLowerCase());\nreturn {json:{candidate_email:original.candidate_email,skill:String(x.skill),frequency:Number(market?market.count:0),status:'\\u05dc\\u05de\\u05d9\\u05d3\\u05d4',learning_plan:String(x.learning_plan||''),mini_project:String(x.mini_project||''),resources:Array.isArray(x.resources)?x.resources.join(', '):String(x.resources||''),updated_at:new Date().toISOString()}};\n});"
+      }
+    },
+    {
+      "id": "a41c5fd7-8c1a-4910-a108-230da0e2a010",
+      "name": "Save learning roadmap",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        360
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DATA_TABLE_ID",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "candidate_email",
+              "keyValue": "={{ $json.candidate_email }}"
+            },
+            {
+              "keyName": "skill",
+              "keyValue": "={{ $json.skill }}"
+            }
+          ],
+          "condition": "all"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "candidate_email": "={{ $json.candidate_email }}",
+            "skill": "={{ $json.skill }}",
+            "frequency": "={{ $json.frequency }}",
+            "learning_plan": "={{ $json.learning_plan }}",
+            "mini_project": "={{ $json.mini_project }}",
+            "resources": "={{ $json.resources }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "matchType": "allConditions"
+      }
+    },
+    {
+      "id": "2c4b5408-baea-489f-92df-7c55c05cff38",
+      "name": "Score above 80 and verified",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().filter(i=>!i.json.parsing_error && Number(i.json.match_score)>80 && i.json.mandatory_requirements_met===true);"
+      }
+    },
+    {
+      "id": "82b74331-d66c-42bc-a42d-12fd3c772684",
+      "name": "Manual job intake",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        -880,
+        920
+      ],
+      "parameters": {
+        "formTitle": "Manual Job Analysis",
+        "formDescription": "Upload your PDF CV, email and paste one or more job descriptions separated by ---JOB---.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "CV PDF",
+              "fieldType": "file",
+              "fieldName": "cv_file",
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "fieldName": "candidate_email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Job descriptions",
+              "fieldType": "textarea",
+              "fieldName": "job_descriptions",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7c2cfcdd-3f28-4654-bbca-0c2d78bc48e2",
+      "name": "Extract manual CV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -640,
+        920
+      ],
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "cv_file",
+        "options": {}
+      }
+    },
+    {
+      "id": "cc4ac6ad-134b-4add-98cc-7c540e389787",
+      "name": "Prepare manual jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -380,
+        920
+      ],
+      "parameters": {
+        "jsCode": "const form=$('Manual job intake').first().json;\nconst cv=String($input.first().json.text||'');\nconst email=String(form.candidate_email||'').trim().toLowerCase();\nreturn String(form.job_descriptions||'').split(/---JOB---/).map((part,i)=>part.trim()).filter(Boolean).slice(0,10).map((description,i)=>({json:{job_title:'Manual job '+(i+1),job_url:'manual://'+encodeURIComponent(email)+'/'+i,job_description:description,required_skills:[],experience_required:'Not specified',cv_text:cv,candidate_email:email}}));\n"
+      }
+    },
+    {
+      "id": "ae2efde4-6970-454c-8cac-2dad25d920d7",
+      "name": "Choose latest candidate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -680,
+        -260
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().filter(i=>i.json.cv_text&&i.json.candidate_email).map(i=>({json:{cv_text:i.json.cv_text,candidate_email:i.json.candidate_email}}));"
+      }
+    },
+    {
+      "id": "2e827020-9797-461a-8e46-77a24e938bdb",
+      "name": "Compose weekly report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        600
+      ],
+      "parameters": {
+        "jsCode": "const items=$input.all().map(i=>i.json).filter(x=>!x.parsing_error&&x.skill);\nif(!items.length)return [];\nconst emails=[...new Set(items.map(x=>String(x.candidate_email||'').trim().toLowerCase()))];\nif(emails.length!==1||!(/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emails[0])))throw new Error('Unsafe report: mixed or invalid candidate emails');\nconst email=emails[0];\nconst esc=s=>String(s||'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst now=new Date(),week=now.toISOString().slice(0,10);\nconst list=items.slice(0,3).map((x,i)=>'<section style=\"margin:18px 0;padding:12px;border:1px solid #ddd;border-radius:8px\"><h3>'+(i+1)+'. '+esc(x.skill)+'</h3><p><b>Demand:</b> '+Number(x.frequency)+' job postings</p><p><b>Learning:</b> '+esc(x.learning_plan)+'</p><p><b>Mini project:</b> '+esc(x.mini_project)+'</p><p><b>Resources:</b> '+esc(x.resources)+'</p></section>').join('');\nconst html='<div style=\"font-family:Arial,sans-serif;max-width:650px;margin:auto\"><h1>Weekly Data Career Focus</h1><p>Top 3 skills to prioritize this week</p>'+list+'<h2>Your weekly task</h2><p>'+esc(items[0].mini_project)+'</p></div>';\nreturn [{json:{candidate_email:email,report_week:week,subject:'Weekly Data Career Focus - '+week,report_html:html,delivery_status:'PENDING_DELIVERY'}}];\n"
+      }
+    },
+    {
+      "id": "2bc9fb84-f60b-466f-a952-5ba2053aab9b",
+      "name": "Save weekly report",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2830,
+        600
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DATA_TABLE_ID",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "candidate_email",
+              "keyValue": "={{ $json.candidate_email }}"
+            },
+            {
+              "keyName": "report_week",
+              "keyValue": "={{ $json.report_week }}"
+            }
+          ],
+          "condition": "all"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "candidate_email": "={{ $json.candidate_email }}",
+            "report_week": "={{ $json.report_week }}",
+            "subject": "={{ $json.subject }}",
+            "report_html": "={{ $json.report_html }}",
+            "delivery_status": "={{ $json.delivery_status }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "matchType": "allConditions"
+      }
+    },
+    {
+      "id": "8d756d69-573a-4d8a-a9a9-ea043df29e6f",
+      "name": "Each candidate",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        80,
+        480
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "b9d80fc9-db05-4a24-900a-a360101ca6b5",
+      "name": "Email weekly report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3330,
+        600
+      ],
+      "parameters": {
+        "fromEmail": "candidate@example.com",
+        "toEmail": "={{ $json.candidate_email }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.report_html }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "640faf7f-73fe-42a1-a446-7490642a3f61",
+      "name": "Continue scheduled candidates only",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3550,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f66c17c5-4acd-4525-a28c-ebc0f25ab30d",
+              "leftValue": "={{ $(\"Each candidate\").isExecuted }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e9de3956-92f6-42cb-8fc7-22da685d13dd",
+      "name": "Mark weekly report SENT",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3450,
+        800
+      ],
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DATA_TABLE_ID",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "candidate_email",
+              "keyValue": "={{ $(\"Save weekly report\").first(0,$runIndex).json.candidate_email }}"
+            },
+            {
+              "keyName": "report_week",
+              "keyValue": "={{ $(\"Save weekly report\").first(0,$runIndex).json.report_week }}"
+            }
+          ],
+          "condition": "all"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "delivery_status": "SENT"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "matchType": "allConditions"
+      }
+    },
+    {
+      "id": "901930c6-33dc-4a82-881d-77ef64664a9d",
+      "name": "Pause between candidates",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3780,
+        600
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 180,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "423fe0a2-271b-427c-8375-1796aec11786",
+      "name": "Each roadmap skill",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2490,
+        370
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "6b0e9a11-e4c0-45fa-8d66-c27bd2a2a446",
+      "name": "Roadmap status needs initialization",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "6b744f65-c53f-4d8c-acf5-28b8747824dd",
+              "leftValue": "={{ ![\"למידה\",\"בתהליך\",\"הושלם\"].includes(String($json.status || \"\")) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7423639c-9211-45d5-bca1-88920cba7cb8",
+      "name": "Initialize missing roadmap status",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3020,
+        310
+      ],
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DATA_TABLE_ID",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ String.fromCharCode(0x05dc,0x05de,0x05d9,0x05d3,0x05d4) }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "matchType": "allConditions"
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const email='candidate@example.com';\nconst matches=$input.all().filter(i=>String(i.json.candidate_email||'').trim().toLowerCase()===email && String(i.json.cv_text||'').trim());\nif(!matches.length)throw new Error('Configured weekly candidate not found: '+email);\nreturn [matches.sort((a,b)=>Number(b.json.id||0)-Number(a.json.id||0))[0]];"
+      },
+      "id": "cf1db1c8-d4e0-4c89-b9df-cdcf8db68014",
+      "name": "Select one weekly candidate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        128
+      ]
+    },
+    {
+      "id": "90e4a82f-110f-4f4c-b6c9-de2bfb415262",
+      "name": "Handle Basic LLM Chain failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        452,
+        348
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const errors=$input.all();\nreturn errors.map(e=>({json:{failed_stage:'Basic LLM Chain',error_message:String(e.json.error?.message||e.json.message||'AI service unavailable'),skipped:true}}));"
+      }
+    },
+    {
+      "id": "a4db9a3d-eb2c-4d31-87f6-cfd0f64eb546",
+      "name": "Handle Basic LLM Chain1 failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1268,
+        348
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const errors=$input.all();\nreturn errors.map(e=>({json:{failed_stage:'Basic LLM Chain1',error_message:String(e.json.error?.message||e.json.message||'AI service unavailable'),skipped:true}}));"
+      }
+    },
+    {
+      "id": "a4b8ef5b-be35-464a-9396-e1a2508cb255",
+      "name": "Handle Gemini learning roadmap failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2260,
+        580
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const errors=$input.all();\nreturn errors.map(e=>({json:{failed_stage:'Gemini learning roadmap',error_message:String(e.json.error?.message||e.json.message||'AI service unavailable'),skipped:true}}));"
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "HTML1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Basic LLM Chain failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields2": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Basic LLM Chain1 failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "Score above 80 and verified",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript4": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Select top skill gaps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields3": {
+      "main": [
+        [
+          {
+            "node": "Upsert row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a data table": {
+      "main": [
+        []
+      ]
+    },
+    "Upsert row(s)": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)": {
+      "main": [
+        [
+          {
+            "node": "Select one weekly candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select top skill gaps": {
+      "main": [
+        [
+          {
+            "node": "Gemini learning roadmap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini learning roadmap": {
+      "main": [
+        [
+          {
+            "node": "Parse learning roadmap",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Gemini learning roadmap failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Roadmap Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Gemini learning roadmap",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse learning roadmap": {
+      "main": [
+        [
+          {
+            "node": "Each roadmap skill",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Compose weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save learning roadmap": {
+      "main": [
+        [
+          {
+            "node": "Roadmap status needs initialization",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score above 80 and verified": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual job intake": {
+      "main": [
+        [
+          {
+            "node": "Extract manual CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract manual CV": {
+      "main": [
+        [
+          {
+            "node": "Prepare manual jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare manual jobs": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose latest candidate": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose weekly report": {
+      "main": [
+        [
+          {
+            "node": "Save weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save weekly report": {
+      "main": [
+        [
+          {
+            "node": "Email weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each candidate": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Choose latest candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email weekly report": {
+      "main": [
+        [
+          {
+            "node": "Mark weekly report SENT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continue scheduled candidates only": {
+      "main": [
+        [
+          {
+            "node": "Pause between candidates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Mark weekly report SENT": {
+      "main": [
+        [
+          {
+            "node": "Continue scheduled candidates only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause between candidates": {
+      "main": [
+        [
+          {
+            "node": "Each candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each roadmap skill": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Save learning roadmap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roadmap status needs initialization": {
+      "main": [
+        [
+          {
+            "node": "Initialize missing roadmap status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Each roadmap skill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize missing roadmap status": {
+      "main": [
+        [
+          {
+            "node": "Each roadmap skill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select one weekly candidate": {
+      "main": [
+        [
+          {
+            "node": "Each candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Basic LLM Chain failure": {
+      "main": [
+        []
+      ]
+    },
+    "Handle Basic LLM Chain1 failure": {
+      "main": [
+        []
+      ]
+    },
+    "Handle Gemini learning roadmap failure": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timezone": "Asia/Jerusalem"
+  }
+}
