@@ -59,3 +59,25 @@ assert.equal(run('Normalize fallback job postings',[metaPage],{'Select potential
 assert.throws(()=>run('Normalize fallback job postings',[metaPage],{'Select potential individual job links':[{json:{job_url:'https://example.com/jobs/search',job_title:'Junior Data Analyst'}}]}),/no verifiable/);
 console.log('PASS: structured search, duplicate and foreign location rejection, fallback selection and generic page rejection.');
 console.log('PASS: graph, syntax, invalid evidence, deduplication, alias normalization, market counts, score evidence, unverified mandatory checks, malformed roadmap, task, RTL report, duplicate suppression, isolated candidates, and zero-gap case.');
+
+const greenhouseSource=[{json:{job_url:'https://job-boards.greenhouse.io/example/jobs/12345',job_title:'Junior Data Analyst'}}];
+const greenhousePage={json:{statusCode:200,html:'<h1>Junior Data Analyst</h1><div class="job__location">Tel Aviv, Israel</div><div class="job__description body"><div>Requirements: SQL and Python.</div><p>'+('Build reporting dashboards and analyze customer metrics. '.repeat(7))+'</p></div><div>Apply for this job</div>'},pairedItem:{item:0}};
+const gh=run('Normalize fallback job postings',[greenhousePage],{'Select potential individual job links':greenhouseSource});
+assert.equal(gh[0].json.source_type,'greenhouse_individual_description');
+assert(!gh[0].json.job_description.includes('Apply for this job'));
+assert.throws(()=>run('Normalize fallback job postings',[{...greenhousePage,json:{...greenhousePage.json,html:greenhousePage.json.html.replace('Tel Aviv, Israel','Boston, USA')}}],{'Select potential individual job links':greenhouseSource}),/no verifiable/);
+assert.throws(()=>run('Normalize fallback job postings',[{json:{statusCode:200,html:'<h1>Current openings at Example</h1><div>All jobs</div>'},pairedItem:{item:0}}],{'Select potential individual job links':greenhouseSource}),/no verifiable/);
+console.log('PASS: Greenhouse individual job extraction, foreign location rejection and generic board redirect rejection.');
+
+const checkedWorkflow=JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'../Skill-Analyzer-v2-PUBLIC.json'),'utf8'));
+const getCheckedNode=name=>checkedWorkflow.nodes.find(node=>node.name===name);
+for(const name of ['Basic LLM Chain','Basic LLM Chain1','Gemini learning roadmap']){
+ assert.equal(getCheckedNode(name).parameters.batching.batchSize,2);
+ assert.equal(getCheckedNode(name).parameters.batching.delayBetweenBatches,60000);
+}
+for(const name of ['Append or update row in sheet','Append or update row in sheet1']){
+ assert.equal(getCheckedNode(name).onError,'continueErrorOutput');
+ assert.equal(checkedWorkflow.connections[name].main[1][0].node,'Handle Sheets export failure');
+}
+assert.equal(run('Handle Sheets export failure',[{json:{error:'mock'}}])[0].json.failed_stage.includes('Google Sheets'),true);
+console.log('PASS: rate-limit batch settings and non-blocking Sheets error routes.');
