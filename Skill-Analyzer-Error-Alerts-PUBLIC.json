@@ -1,0 +1,52 @@
+{
+  "name": "Skill Analyzer - Error Alerts",
+  "nodes": [
+    {
+      "id": "e17977ea-e4a7-4654-8141-3d99fb22fcb3",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ad06ca47-00a0-48a8-8b87-60b3fcd86bfe",
+      "name": "Notify operator",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "candidate@example.com",
+        "toEmail": "candidate@example.com",
+        "subject": "=Skill Analyzer: failed execution {{ $json.execution?.id || 'unknown' }}",
+        "emailFormat": "text",
+        "text": "=Workflow: {{ $json.workflow?.name || 'Skill Analyzer' }}\nLast node: {{ $json.execution?.lastNodeExecuted || 'trigger' }}\nInspect n8n Executions for the error. No CV or raw payload is included.",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Notify operator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem"
+  },
+  "active": false
+}

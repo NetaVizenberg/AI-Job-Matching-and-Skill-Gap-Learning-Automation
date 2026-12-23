@@ -67,3 +67,8 @@ The test used a separate workflow copy with outbound email delivery and database
 ## Project Outcome
 
 An automated system that helps job seekers understand market requirements, discover relevant opportunities, and develop practical skills through personalized learning recommendations.
+
+
+## Reviewer feedback — v2 (December 2026)
+
+The original submission above is preserved. The improved, evidence-validated workflow, Hebrew report and error alert workflow are documented in [Skill Analyzer v2](Skill-Analyzer-v2-README.md).

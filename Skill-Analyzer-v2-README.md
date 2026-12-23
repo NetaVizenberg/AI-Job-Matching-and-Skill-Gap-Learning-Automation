@@ -1,0 +1,24 @@
+# Skill Analyzer v2 — reviewer feedback
+
+The original submitted workflow is preserved in `Place-IL-Quest-PUBLIC.json`. This revision implements the reviewer's suggestions without adding another AI call per job.
+
+## Changes
+
+- **Evidence-backed extraction:** each skill includes an exact job-description quote and category (required, preferred, training or responsibility). JavaScript checks the quote and a known skill alias. Invalid citations are excluded and reported.
+- **Canonical skill counts:** aliases such as Python/Python 3, Power BI/PowerBI and Google Data Studio/Looker Studio are normalized and counted once per posting. Market demand is calculated from all successfully extracted postings independently of the application-score filter. The CV gap is an absent explicit mention, not proof of lacking competence. Evidence stays attached to the result, including job link and CV excerpt when available.
+- **Explainable matching:** the weighted total is calculated in JavaScript from exact CV skill mentions, prioritized prerequisites, grouped alternatives, and model category ratings with checked source quotes. Mandatory checks carry posting/CV evidence and unverified cases remain null. The semantic accuracy and completeness of model judgments still need human review.
+- **Search:** structured SerpApi Google Jobs is attempted first (with a local-location check); ordinary Google Search is a fallback. A fallback page must have one usable JSON-LD JobPosting record, or a specific job detail route with detailed page metadata and role/requirements language. Unavailable pages, multiple JobPosting records and generic search pages are excluded. This conservative strategy can miss postings without usable structured data or metadata. Manual posting intake remains supported.
+- **Error handling:** invalid JSON and bad citations go to explicit error outputs, with SMTP operator alerts. The separate Error Trigger workflow handles unexpected automatic execution failures; link it under the main workflow settings. No raw AI output or CV is included in failure emails. The roadmap uses a Structured Output Parser and bounded retries; the learning model receives the gap and market summary rather than the full CV.
+- **Hebrew reporting:** separate hot market skills and individualized learning gaps, right-to-left HTML, a distinct 30–240 minute weekly task, measurable deliverable and success criterion. No-gap cases are reported explicitly rather than treated as failures. Duplicate weekly deliveries are suppressed when a stored report is marked SENT.
+
+## Setup
+
+1. Import `Skill-Analyzer-v2-PUBLIC.json` and `Skill-Analyzer-Error-Alerts-PUBLIC.json` into n8n. The original version remains available.
+2. Attach Gemini credentials to the three chat model nodes; SerpApi query credentials to both search HTTP nodes; Google Sheets and SMTP credentials to the relevant nodes. Replace the placeholders for document and Data Table IDs and operator/from-email addresses.
+3. Reuse the existing Candidates, learning roadmap and weekly report tables. Configure the designated weekly candidate email in Select one weekly candidate. Use the same report table for both Save weekly report and Check existing weekly delivery. Existing learning statuses are preserved.
+4. In main workflow Settings, select the imported Error Alerts workflow as the Error workflow. Test with a sample candidate before publishing. Avoid activating the original and v2 schedules at the same time.
+5. Run offline validation from the repo: `node tests/skill-analyzer-v2.test.js`.
+
+## Validation scope
+
+Synthetic tests cover the workflow graph and code syntax, rejected fabricated quotes, malformed JSON, canonical counts, evidence-backed scoring, unknown mandatory requirements, priority gaps, no-gap handling, Hebrew report generation, weekly task validation, multiple-candidate isolation, duplicate delivery suppression, and the structured search/fallback logic. They don't prove semantic truth of model judgments, resource availability, provider quota resilience, or real mail delivery. A Gemini API dry run on a synthetic job and CV reached the Hebrew report and demonstrated that an unsupported citation was diverted to the error path. A subsequent live SerpApi + Gemini dry run on 23 December 2026 found one usable JobSwipe posting (fallback search, 4 candidate pages), extracted 10 validated skill records, produced a CV score against a synthetic candidate, generated 3 learning plans and a Hebrew RTL report with a separate weekly task. Database writes and outbound emails were disabled in these dry runs. It is not a statistically representative market sample; full live delivery and recurring schedule must still be verified. The scheduled workflow remains limited to one designated candidate to manage API consumption.
